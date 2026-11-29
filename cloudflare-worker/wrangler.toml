@@ -1,0 +1,6 @@
+name = "drive-face-finder-image-proxy"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+ALLOWED_ORIGINS = "https://drive-face-finder.vercel.app,http://localhost:3000,http://127.0.0.1:3000"
