@@ -9,13 +9,16 @@ import {
   Loader2,
 } from "lucide-react";
 import { extractFolderId } from "@/lib/drive";
+import { FEEDBACK_FORM_URL } from "@/lib/links";
 
 interface DriveInputProps {
   inputUrl: string;
   setInputUrl: (val: string) => void;
   onFetchFiles: () => void;
+  onCancelFetch?: () => void;
   isLoading: boolean;
   totalFiles: number | null;
+  totalFolders?: number;
   errorMessage: string | null;
   detectedFolderId: string | null;
   disabled?: boolean;
@@ -25,8 +28,10 @@ export function DriveInput({
   inputUrl,
   setInputUrl,
   onFetchFiles,
+  onCancelFetch,
   isLoading,
   totalFiles,
+  totalFolders = 1,
   errorMessage,
   detectedFolderId,
   disabled = false,
@@ -71,7 +76,8 @@ export function DriveInput({
           Link Folder Google Drive
         </h2>
         <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-          Tempelkan link folder publik yang berisi dokumentasi foto acara Anda
+          Tempelkan link folder yang disetel &quot;Siapa saja yang memiliki
+          link&quot; (mendukung subfolder otomatis)
         </p>
       </div>
 
@@ -116,11 +122,24 @@ export function DriveInput({
         {/* Dynamic status feedback */}
         <div className="mt-2.5 min-h-5.5">
           {isLoading && (
-            <div className="flex items-center gap-1.5 text-xs text-indigo-600 dark:text-indigo-400">
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              <span>
-                Menghubungi Google Drive API untuk membaca isi folder...
-              </span>
+            <div className="flex items-center justify-between gap-2 text-xs text-indigo-600 dark:text-indigo-400">
+              <div className="flex items-center gap-1.5">
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                <span>
+                  {totalFiles && totalFiles > 0
+                    ? `Membaca folder... ${totalFiles.toLocaleString("id-ID")} foto ditemukan (${totalFolders} folder)`
+                    : "Menghubungi Google Drive API untuk membaca isi folder..."}
+                </span>
+              </div>
+              {onCancelFetch && (
+                <button
+                  type="button"
+                  onClick={onCancelFetch}
+                  className="text-[11px] font-medium text-rose-600 dark:text-rose-400 hover:underline shrink-0"
+                >
+                  Hentikan
+                </button>
+              )}
             </div>
           )}
 
@@ -140,7 +159,22 @@ export function DriveInput({
           {!isLoading && activeError && (
             <div className="flex items-start gap-1.5 text-xs text-rose-600 dark:text-rose-400">
               <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-              <span>{activeError}</span>
+              <span>
+                {activeError}
+                {FEEDBACK_FORM_URL && (
+                  <>
+                    {" "}
+                    <a
+                      href={FEEDBACK_FORM_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline underline-offset-2 font-medium text-rose-700 dark:text-rose-300 hover:text-rose-900 dark:hover:text-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 rounded"
+                    >
+                      Laporkan kendala ini
+                    </a>
+                  </>
+                )}
+              </span>
             </div>
           )}
 
@@ -149,7 +183,7 @@ export function DriveInput({
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
               <span>
                 {totalFiles > 0
-                  ? `${totalFiles} foto siap dipindai di folder ini`
+                  ? `${totalFiles.toLocaleString("id-ID")} foto siap dipindai di ${totalFolders > 1 ? `${totalFolders} folder` : "folder ini"}`
                   : "Folder ini berhasil ditemukan, namun tidak memiliki file gambar langsung di dalamnya."}
               </span>
             </div>

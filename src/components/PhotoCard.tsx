@@ -1,8 +1,12 @@
 "use client";
 
-import React from "react";
-import { Download, Eye, ExternalLink } from "lucide-react";
-import { DriveFile, distanceToConfidence } from "@/lib/drive";
+import React, { useState } from "react";
+import { Download, Eye } from "lucide-react";
+import {
+  DriveFile,
+  distanceToConfidence,
+  getDirectDriveImageCandidates,
+} from "@/lib/drive";
 
 export interface DetectedFaceBox {
   box: {
@@ -33,9 +37,15 @@ export function PhotoCard({ photo, onPreview }: PhotoCardProps) {
   const { file, distance } = photo;
   const confidenceScore = distanceToConfidence(distance);
 
-  const proxyImageUrl = file.thumbnailLink
-    ? `/api/drive/image?url=${encodeURIComponent(file.thumbnailLink)}&fileId=${file.id}`
-    : `/api/drive/image?fileId=${file.id}`;
+  const imageCandidates = getDirectDriveImageCandidates(file.id, 800);
+  const [fallbackState, setFallbackState] = useState<{
+    fileId: string;
+    index: number;
+  }>({ fileId: file.id, index: 0 });
+  const attemptIndex =
+    fallbackState.fileId === file.id ? fallbackState.index : 0;
+  const displayImageUrl =
+    imageCandidates[Math.min(attemptIndex, imageCandidates.length - 1)];
 
   const downloadUrl =
     file.webContentLink ||
@@ -49,9 +59,15 @@ export function PhotoCard({ photo, onPreview }: PhotoCardProps) {
         className="relative aspect-square bg-zinc-100 dark:bg-zinc-800 cursor-pointer overflow-hidden"
       >
         <img
-          src={proxyImageUrl}
+          src={displayImageUrl}
           alt={file.name}
           loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => {
+            if (attemptIndex < imageCandidates.length - 1) {
+              setFallbackState({ fileId: file.id, index: attemptIndex + 1 });
+            }
+          }}
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
         />
 

@@ -210,10 +210,42 @@ export function FaqAndGuideSection() {
                 <ChevronDown className="w-4 h-4 text-zinc-400 group-open:rotate-180 transition-transform duration-200 shrink-0 ml-2" />
               </summary>
               <p className="mt-3 text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                Ya, folder Google Drive harus memiliki izin akses &quot;Siapa
-                saja yang memiliki link&quot; (Anyone with the link can view)
-                agar sistem dapat membaca daftar file dan memindai foto langsung
-                melalui browser Anda.
+                Ya. Folder harus memakai link folder (bukan link satu file)
+                dengan izin akses &quot;Siapa saja yang memiliki link&quot;
+                (Anyone with the link, Pelihat). Folder berstatus Dibatasi
+                (privat) dan shortcut Drive tidak dapat dibaca.
+              </p>
+            </details>
+
+            <details className="group bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 sm:p-5 [&_summary::-webkit-details-marker]:hidden cursor-pointer transition-all hover:border-indigo-300 dark:hover:border-indigo-800">
+              <summary className="flex items-center justify-between font-semibold text-sm text-zinc-900 dark:text-zinc-100 select-none">
+                <span>
+                  Berapa banyak foto, subfolder, dan format file yang didukung?
+                </span>
+                <ChevronDown className="w-4 h-4 text-zinc-400 group-open:rotate-180 transition-transform duration-200 shrink-0 ml-2" />
+              </summary>
+              <p className="mt-3 text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                Sistem otomatis membaca isi subfolder hingga 100 folder dan 100
+                halaman (maksimal sekitar 100.000 item) per pemindaian. Format
+                yang dipindai adalah gambar JPG, JPEG, PNG, WEBP, HEIC, dan
+                AVIF dengan batas ukuran 15 MB per foto saat diproses (video dan
+                dokumen lain dilewati).
+              </p>
+            </details>
+
+            <details className="group bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 sm:p-5 [&_summary::-webkit-details-marker]:hidden cursor-pointer transition-all hover:border-indigo-300 dark:hover:border-indigo-800">
+              <summary className="flex items-center justify-between font-semibold text-sm text-zinc-900 dark:text-zinc-100 select-none">
+                <span>
+                  Bagaimana agar hasil pencarian lebih akurat dan lebih cepat?
+                </span>
+                <ChevronDown className="w-4 h-4 text-zinc-400 group-open:rotate-180 transition-transform duration-200 shrink-0 ml-2" />
+              </summary>
+              <p className="mt-3 text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                Tambahkan lebih dari satu foto wajah (tampak depan dan agak
+                miring), lalu sesuaikan Pengaturan Toleransi: 0.38 untuk wajah
+                jelas, 0.42 untuk standar, atau 0.46 untuk foto jauh dan acara
+                lari. Hasil deteksi disimpan di cache browser (IndexedDB) agar
+                pemindaian ulang pada folder yang sama jauh lebih cepat.
               </p>
             </details>
           </div>
@@ -275,7 +307,23 @@ export function FaqAndGuideSection() {
                   name: "Apakah folder Google Drive harus disetel Publik?",
                   acceptedAnswer: {
                     "@type": "Answer",
-                    text: "Ya, folder Google Drive harus memiliki izin 'Siapa saja yang memiliki link' (Anyone with the link can view) agar web dapat membaca dan memindai foto-foto di dalamnya.",
+                    text: "Ya. Folder harus memakai link folder (bukan link satu file) dengan izin 'Siapa saja yang memiliki link' (Anyone with the link, Pelihat). Folder berstatus Dibatasi (privat) dan shortcut Drive tidak dapat dibaca.",
+                  },
+                },
+                {
+                  "@type": "Question",
+                  name: "Berapa banyak foto, subfolder, dan format file yang didukung?",
+                  acceptedAnswer: {
+                    "@type": "Answer",
+                    text: "Sistem otomatis membaca isi subfolder hingga 100 folder dan 100 halaman (maksimal sekitar 100.000 item) per pemindaian. Format yang dipindai adalah gambar JPG, JPEG, PNG, WEBP, HEIC, dan AVIF dengan batas ukuran 15 MB per foto saat diproses.",
+                  },
+                },
+                {
+                  "@type": "Question",
+                  name: "Bagaimana agar hasil pencarian lebih akurat dan lebih cepat?",
+                  acceptedAnswer: {
+                    "@type": "Answer",
+                    text: "Tambahkan lebih dari satu foto wajah (tampak depan dan agak miring), lalu sesuaikan Pengaturan Toleransi (0.38 ketat, 0.42 standar, atau 0.46 fleksibel untuk foto jauh). Hasil deteksi disimpan di cache browser (IndexedDB) agar pemindaian ulang di folder yang sama jauh lebih cepat.",
                   },
                 },
               ],

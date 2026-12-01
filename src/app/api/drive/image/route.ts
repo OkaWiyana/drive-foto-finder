@@ -33,6 +33,7 @@ const ALLOWED_MIME_TYPES = new Set([
   "image/avif",
 ]);
 
+const ALLOWED_SIZES = new Set([640, 800, 1024, 1600]);
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024; // 15 MB limit
 
 export async function GET(request: NextRequest) {
@@ -40,6 +41,8 @@ export async function GET(request: NextRequest) {
     const searchParams = request.nextUrl.searchParams;
     const targetUrl = searchParams.get("url");
     const rawFileId = searchParams.get("fileId");
+    const rawSize = Number.parseInt(searchParams.get("sz") || "640", 10);
+    const size = ALLOWED_SIZES.has(rawSize) ? rawSize : 640;
 
     // Validate fileId format to prevent path/query manipulation
     if (rawFileId && !/^[a-zA-Z0-9_-]{10,}$/.test(rawFileId)) {
@@ -74,8 +77,8 @@ export async function GET(request: NextRequest) {
     }
 
     if (effectiveFileId) {
-      const cdn1 = `https://lh3.googleusercontent.com/d/${effectiveFileId}=s1024`;
-      const cdn2 = `https://drive.google.com/thumbnail?id=${effectiveFileId}&sz=w1024`;
+      const cdn1 = `https://lh3.googleusercontent.com/d/${effectiveFileId}=s${size}`;
+      const cdn2 = `https://drive.google.com/thumbnail?id=${effectiveFileId}&sz=w${size}`;
       if (!candidateUrls.includes(cdn1)) candidateUrls.push(cdn1);
       if (!candidateUrls.includes(cdn2)) candidateUrls.push(cdn2);
     }
@@ -152,7 +155,7 @@ export async function GET(request: NextRequest) {
               "X-Content-Type-Options": "nosniff",
               "Content-Disposition": "inline",
               "Cache-Control":
-                "public, max-age=86400, stale-while-revalidate=604800",
+                "public, max-age=86400, s-maxage=2592000, stale-while-revalidate=604800",
               "Access-Control-Allow-Origin": "*",
               "Cross-Origin-Resource-Policy": "cross-origin",
             },

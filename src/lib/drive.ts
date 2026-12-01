@@ -62,6 +62,25 @@ export function getOptimizedThumbnail(
   return `${thumbnailUrl}=s${size}`;
 }
 
+export function getProxyImageUrl(fileId: string, size = 640): string {
+  const baseUrl = (process.env.NEXT_PUBLIC_IMAGE_PROXY_URL || "")
+    .trim()
+    .replace(/\/+$/, "");
+  const query = `fileId=${encodeURIComponent(fileId)}&sz=${size}`;
+  return baseUrl ? `${baseUrl}/?${query}` : `/api/drive/image?${query}`;
+}
+
+export function getDirectDriveImageCandidates(
+  fileId: string,
+  size = 1024,
+): string[] {
+  return [
+    `https://lh3.googleusercontent.com/d/${fileId}=s${size}`,
+    `https://drive.google.com/thumbnail?id=${fileId}&sz=w${size}`,
+    getProxyImageUrl(fileId, size),
+  ];
+}
+
 export function distanceToConfidence(distance: number): number {
   if (distance <= 0.08) return 99;
 
