@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { extractFolderId, getOptimizedThumbnail, DriveFile } from "@/lib/drive";
+import { extractFolderId, DriveFile } from "@/lib/drive";
 
 export async function GET(request: NextRequest) {
   try {
     const searchParams = request.nextUrl.searchParams;
     const rawFolderInput = searchParams.get("folderId");
+    const pageToken = searchParams.get("pageToken");
 
     if (!rawFolderInput) {
       return NextResponse.json(
@@ -14,7 +15,7 @@ export async function GET(request: NextRequest) {
     }
 
     const folderId = extractFolderId(rawFolderInput);
-    if (!folderId) {
+    if (!folderId || !/^[a-zA-Z0-9_-]{10,}$/.test(folderId)) {
       return NextResponse.json(
         {
           success: false,
@@ -37,134 +38,101 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const allFiles: DriveFile[] = [];
-    const seenFileIds = new Set<string>();
-    const queue: string[] = [folderId];
-    const visitedFolders = new Set<string>([folderId]);
-    const MAX_FOLDERS = 12; // Safe crawl limit for serverless execution timeouts
-    let scannedFolderCount = 0;
+    const queryParams = new URLSearchParams({
+      q: `'${folderId}' in parents and trashed = false`,
+      fields: "nextPageToken, files(id, name, mimeType)",
+      pageSize: "1000",
+      key: apiKey,
+    });
 
-    while (queue.length > 0 && scannedFolderCount < MAX_FOLDERS) {
-      const currentFolderId = queue.shift()!;
-      scannedFolderCount++;
-
-      // Guard folder ID format
-      if (!/^[a-zA-Z0-9_-]{10,}$/.test(currentFolderId)) {
-        continue;
-      }
-
-      let pageToken: string | null = null;
-      let pageCount = 0;
-      const maxPagesPerFolder = 2; // Up to 2,000 files per folder
-
-      do {
-        pageCount++;
-        const queryParams = new URLSearchParams({
-          q: `'${currentFolderId}' in parents and trashed = false`,
-          fields:
-            "nextPageToken, files(id, name, mimeType, thumbnailLink, webContentLink, webViewLink, size)",
-          pageSize: "1000",
-          key: apiKey,
-        });
-
-        if (pageToken) {
-          queryParams.set("pageToken", pageToken);
-        }
-
-        const driveRes = await fetch(
-          `https://www.googleapis.com/drive/v3/files?${queryParams.toString()}`,
-          {
-            headers: { Accept: "application/json" },
-            signal: AbortSignal.timeout(10000),
-            next: { revalidate: 60 },
-          },
-        );
-
-        if (!driveRes.ok) {
-          const errorData = await driveRes.json().catch(() => null);
-          const rawMessage = errorData?.error?.message;
-
-          // If the ROOT folder fails, return the error immediately
-          if (currentFolderId === folderId) {
-            if (driveRes.status === 404) {
-              return NextResponse.json(
-                {
-                  success: false,
-                  error:
-                    "Folder tidak ditemukan. Pastikan folder disetel ke 'Siapa saja yang memiliki link dapat melihat' (Publik).",
-                },
-                { status: 404 },
-              );
-            }
-
-            if (driveRes.status === 403) {
-              return NextResponse.json(
-                {
-                  success: false,
-                  error:
-                    "Akses ditolak oleh Google. Pastikan folder berstatus publik dan kuota Google Drive API aktif.",
-                },
-                { status: 403 },
-              );
-            }
-
-            return NextResponse.json(
-              {
-                success: false,
-                error: "Gagal membaca folder Google Drive. Silakan periksa kembali tautan Anda.",
-              },
-              { status: driveRes.status },
-            );
-          } else {
-            // Nested subfolder is restricted, skip and continue
-            break;
-          }
-        }
-
-        const data = await driveRes.json();
-        const items = data.files || [];
-
-        for (const item of items) {
-          // If subfolder, enqueue for recursive crawling
-          if (item.mimeType === "application/vnd.google-apps.folder") {
-            if (!visitedFolders.has(item.id)) {
-              visitedFolders.add(item.id);
-              queue.push(item.id);
-            }
-          } else {
-            const isImage =
-              (item.mimeType && item.mimeType.startsWith("image/")) ||
-              /\.(jpe?g|png|webp|heic|avif)$/i.test(item.name || "");
-
-            if (isImage && !seenFileIds.has(item.id)) {
-              seenFileIds.add(item.id);
-              const fallbackThumb = `https://lh3.googleusercontent.com/d/${item.id}=s1024`;
-              const thumbnailLink =
-                getOptimizedThumbnail(item.thumbnailLink, 1024) || fallbackThumb;
-
-              allFiles.push({
-                id: item.id,
-                name: item.name,
-                thumbnailLink,
-                webContentLink: item.webContentLink,
-                webViewLink: item.webViewLink,
-                size: item.size,
-              });
-            }
-          }
-        }
-
-        pageToken = data.nextPageToken || null;
-      } while (pageToken && pageCount < maxPagesPerFolder);
+    if (pageToken) {
+      queryParams.set("pageToken", pageToken);
     }
 
-    return NextResponse.json({
-      success: true,
-      folderId,
-      totalFoldersScanned: visitedFolders.size,
-      total: allFiles.length,
-      files: allFiles,
-    });
+    const driveRes = await fetch(
+      `https://www.googleapis.com/drive/v3/files?${queryParams.toString()}`,
+      {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(10000),
+        next: { revalidate: 300 },
+      },
+    );
+
+    if (!driveRes.ok) {
+      if (driveRes.status === 404) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              "Folder tidak ditemukan. Pastikan folder disetel ke 'Siapa saja yang memiliki link dapat melihat' (Publik).",
+          },
+          { status: 404 },
+        );
+      }
+
+      if (driveRes.status === 403) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              "Akses ditolak oleh Google. Pastikan folder berstatus publik dan kuota Google Drive API aktif.",
+          },
+          { status: 403 },
+        );
+      }
+
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Gagal membaca folder Google Drive. Silakan periksa kembali tautan Anda.",
+        },
+        { status: driveRes.status },
+      );
+    }
+
+    const data = await driveRes.json();
+    const items: Array<{ id: string; name: string; mimeType?: string }> =
+      data.files || [];
+
+    const files: DriveFile[] = [];
+    const subfolders: Array<{ id: string; name: string }> = [];
+
+    for (const item of items) {
+      if (!item?.id) continue;
+
+      if (item.mimeType === "application/vnd.google-apps.folder") {
+        subfolders.push({ id: item.id, name: item.name });
+      } else {
+        const isImage =
+          (item.mimeType && item.mimeType.startsWith("image/")) ||
+          /\.(jpe?g|png|webp|heic|avif)$/i.test(item.name || "");
+
+        if (isImage) {
+          files.push({
+            id: item.id,
+            name: item.name,
+          });
+        }
+      }
+    }
+
+    return NextResponse.json(
+      {
+        success: true,
+        folderId,
+        total: files.length,
+        files,
+        subfolders,
+        nextPageToken: data.nextPageToken || null,
+      },
+      {
+        headers: {
+          "Cache-Control":
+            "public, s-maxage=300, stale-while-revalidate=600",
+        },
+      },
+    );
   } catch (error: unknown) {
     const message =
       error instanceof Error ? error.message : "Terjadi kesalahan internal.";

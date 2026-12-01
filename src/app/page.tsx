@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
-import { FolderSearch, Info } from "lucide-react";
+import React, { useRef, useState } from "react";
+import { FolderSearch, Info, Coffee, MessageSquare } from "lucide-react";
 import { DriveFile, extractFolderId } from "@/lib/drive";
+import { SAWERIA_URL, FEEDBACK_FORM_URL } from "@/lib/links";
 import { useFaceApi } from "@/hooks/useFaceApi";
 import { usePhotoScanner } from "@/hooks/usePhotoScanner";
 import { CameraCapture, TargetFaceItem } from "@/components/CameraCapture";
@@ -68,7 +69,17 @@ export default function HomePage() {
   >(null);
   const [previewPhoto, setPreviewPhoto] = useState<MatchedPhoto | null>(null);
 
-  // 1. Fetch files from Drive
+  const fetchAbortRef = useRef<AbortController | null>(null);
+
+  // 1. Fetch files from Drive across all pages and subfolders
+  const handleCancelFetch = () => {
+    if (fetchAbortRef.current) {
+      fetchAbortRef.current.abort();
+      fetchAbortRef.current = null;
+      setIsFetchingFiles(false);
+    }
+  };
+
   const handleFetchFiles = async () => {
     const folderId = extractFolderId(driveUrl);
     if (!folderId) {
@@ -78,36 +89,117 @@ export default function HomePage() {
       return;
     }
 
+    if (fetchAbortRef.current) {
+      fetchAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    fetchAbortRef.current = controller;
+
     setIsFetchingFiles(true);
     setDriveError(null);
     setDriveFiles([]);
     setDriveFilesCount(null);
+    setTotalFoldersFound(1);
     resetScan();
     setScanValidationWarning(null);
 
-    try {
-      const res = await fetch(
-        `/api/drive/files?folderId=${encodeURIComponent(folderId)}`,
-      );
-      const data = await res.json();
+    const MAX_FOLDERS = 100;
+    const MAX_PAGES = 100; // up to ~100,000 items
 
-      if (!res.ok || !data.success) {
-        throw new Error(
-          data.error || "Gagal mengambil daftar foto dari Google Drive.",
-        );
+    const queue: Array<{ folderId: string; pageToken?: string }> = [
+      { folderId },
+    ];
+    const discoveredFolders = new Set<string>([folderId]);
+    const scannedFolderIds = new Set<string>();
+    const seenFileIds = new Set<string>();
+    const collectedFiles: DriveFile[] = [];
+    let pagesFetched = 0;
+
+    try {
+      while (queue.length > 0 && pagesFetched < MAX_PAGES) {
+        if (controller.signal.aborted) break;
+
+        const task = queue.shift()!;
+        if (!scannedFolderIds.has(task.folderId)) {
+          if (scannedFolderIds.size >= MAX_FOLDERS) continue;
+          scannedFolderIds.add(task.folderId);
+        }
+
+        const params = new URLSearchParams({ folderId: task.folderId });
+        if (task.pageToken) {
+          params.set("pageToken", task.pageToken);
+        }
+
+        const res = await fetch(`/api/drive/files?${params.toString()}`, {
+          signal: controller.signal,
+        });
+        const data = await res.json();
+
+        if (!res.ok || !data.success) {
+          // Only abort immediately if the root folder's first page fails
+          if (task.folderId === folderId && !task.pageToken) {
+            throw new Error(
+              data.error || "Gagal mengambil daftar foto dari Google Drive.",
+            );
+          }
+          continue;
+        }
+
+        pagesFetched++;
+
+        const pageFiles: DriveFile[] = data.files || [];
+        for (const f of pageFiles) {
+          if (f?.id && !seenFileIds.has(f.id)) {
+            seenFileIds.add(f.id);
+            collectedFiles.push(f);
+          }
+        }
+
+        const pageSubfolders: Array<{ id: string }> = data.subfolders || [];
+        for (const sub of pageSubfolders) {
+          if (
+            sub?.id &&
+            !discoveredFolders.has(sub.id) &&
+            discoveredFolders.size < MAX_FOLDERS
+          ) {
+            discoveredFolders.add(sub.id);
+            queue.push({ folderId: sub.id });
+          }
+        }
+
+        if (data.nextPageToken) {
+          queue.unshift({
+            folderId: task.folderId,
+            pageToken: data.nextPageToken,
+          });
+        }
+
+        setDriveFiles([...collectedFiles]);
+        setDriveFilesCount(collectedFiles.length);
+        setTotalFoldersFound(scannedFolderIds.size);
+        setActiveFolderId(folderId);
       }
 
-      setDriveFiles(data.files || []);
-      setDriveFilesCount((data.files || []).length);
-      setTotalFoldersFound(data.totalFoldersScanned || 1);
-      setActiveFolderId(data.folderId);
+      setDriveFiles([...collectedFiles]);
+      setDriveFilesCount(collectedFiles.length);
+      setTotalFoldersFound(scannedFolderIds.size);
+      setActiveFolderId(folderId);
     } catch (err: unknown) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        // User cancelled mid-fetch; keep already collected files
+        return;
+      }
       const msg =
         err instanceof Error ? err.message : "Terjadi kesalahan koneksi.";
       setDriveError(msg);
-      setDriveFilesCount(null);
-      setTotalFoldersFound(1);
+      if (collectedFiles.length === 0) {
+        setDriveFilesCount(null);
+        setTotalFoldersFound(1);
+      }
     } finally {
+      if (fetchAbortRef.current === controller) {
+        fetchAbortRef.current = null;
+      }
       setIsFetchingFiles(false);
     }
   };
@@ -219,8 +311,10 @@ export default function HomePage() {
             inputUrl={driveUrl}
             setInputUrl={setDriveUrl}
             onFetchFiles={handleFetchFiles}
+            onCancelFetch={handleCancelFetch}
             isLoading={isFetchingFiles}
             totalFiles={driveFilesCount}
+            totalFolders={totalFoldersFound}
             errorMessage={driveError}
             detectedFolderId={activeFolderId}
             disabled={isScanning}
@@ -316,6 +410,52 @@ export default function HomePage() {
               ))}
             </div>
           )}
+
+          {/* Post-scan Voluntary Support & Feedback Banner */}
+          {isScanFinished &&
+            !isScanning &&
+            (FEEDBACK_FORM_URL || SAWERIA_URL) && (
+              <div className="p-4 sm:p-5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                    {matchedPhotos.length > 0
+                      ? "Berhasil menemukan fotomu?"
+                      : "Foto belum ditemukan atau ada kendala?"}
+                  </h3>
+                  <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
+                    {matchedPhotos.length > 0
+                      ? "Layanan ini gratis tanpa batas dan tidak menyimpan foto Anda. Jika terbantu, Anda dapat mengirim masukan atau ikut mendukung biaya server."
+                      : "Coba ubah Pengaturan Toleransi ke 0.46 atau unggah sudut wajah lain. Jika masih terkendala, kirim masukan agar kami dapat memperbaikinya."}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                  {FEEDBACK_FORM_URL && (
+                    <a
+                      href={FEEDBACK_FORM_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-11 px-4 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-medium text-zinc-800 dark:text-zinc-100 hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Kirim Masukan</span>
+                    </a>
+                  )}
+
+                  {SAWERIA_URL && (
+                    <a
+                      href={SAWERIA_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-11 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-xs font-semibold text-white transition-colors inline-flex items-center gap-1.5 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+                    >
+                      <Coffee className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Dukung via Saweria</span>
+                    </a>
+                  )}
+                </div>
+              </div>
+            )}
         </section>
 
         {/* SEO Static Content, Panduan, Keunggulan & FAQ */}

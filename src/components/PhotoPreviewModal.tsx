@@ -3,7 +3,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { X, Download, ExternalLink, ShieldCheck, ScanFace, Check } from "lucide-react";
 import { MatchedPhoto } from "./PhotoCard";
-import { distanceToConfidence } from "@/lib/drive";
+import {
+  distanceToConfidence,
+  getDirectDriveImageCandidates,
+} from "@/lib/drive";
 
 interface PhotoPreviewModalProps {
   photo: MatchedPhoto | null;
@@ -13,6 +16,10 @@ interface PhotoPreviewModalProps {
 export function PhotoPreviewModal({ photo, onClose }: PhotoPreviewModalProps) {
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const [showFaceBoxes, setShowFaceBoxes] = useState(true);
+  const [fallbackState, setFallbackState] = useState<{
+    fileId: string;
+    index: number;
+  }>({ fileId: "", index: 0 });
 
   useEffect(() => {
     if (!photo) return;
@@ -38,18 +45,18 @@ export function PhotoPreviewModal({ photo, onClose }: PhotoPreviewModalProps) {
   const { file, distance, detectedFaces = [] } = photo;
   const confidenceScore = distanceToConfidence(distance);
 
-  // Use higher resolution for preview modal (=s1600)
-  const highResThumbnail = file.thumbnailLink
-    ? file.thumbnailLink.replace(/=s\d+/, "=s1600")
-    : undefined;
-
-  const previewSrc = highResThumbnail
-    ? `/api/drive/image?url=${encodeURIComponent(highResThumbnail)}&fileId=${file.id}`
-    : `/api/drive/image?fileId=${file.id}`;
+  // Use higher resolution for preview modal (=s1600) directly from Google CDN with proxy fallback
+  const imageCandidates = getDirectDriveImageCandidates(file.id, 1600);
+  const attemptIndex =
+    fallbackState.fileId === file.id ? fallbackState.index : 0;
+  const previewSrc =
+    imageCandidates[Math.min(attemptIndex, imageCandidates.length - 1)];
 
   const downloadUrl =
     file.webContentLink ||
     `https://drive.google.com/uc?export=download&id=${file.id}`;
+  const viewUrl =
+    file.webViewLink || `https://drive.google.com/file/d/${file.id}/view`;
 
   return (
     <div
@@ -113,6 +120,12 @@ export function PhotoPreviewModal({ photo, onClose }: PhotoPreviewModalProps) {
             <img
               src={previewSrc}
               alt={file.name}
+              referrerPolicy="no-referrer"
+              onError={() => {
+                if (attemptIndex < imageCandidates.length - 1) {
+                  setFallbackState({ fileId: file.id, index: attemptIndex + 1 });
+                }
+              }}
               className="max-h-[68vh] w-auto max-w-full object-contain rounded-lg block shadow-lg"
             />
 
@@ -181,17 +194,15 @@ export function PhotoPreviewModal({ photo, onClose }: PhotoPreviewModalProps) {
           </div>
 
           <div className="flex items-center gap-2">
-            {file.webViewLink && (
-              <a
-                href={file.webViewLink}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 rounded-xl transition-colors flex items-center gap-1.5"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                Buka di Drive
-              </a>
-            )}
+            <a
+              href={viewUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 rounded-xl transition-colors flex items-center gap-1.5"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              Buka di Drive
+            </a>
 
             <a
               href={downloadUrl}

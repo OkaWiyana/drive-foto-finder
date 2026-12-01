@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { DriveFile, distanceToConfidence } from "@/lib/drive";
+import { DriveFile, distanceToConfidence, getProxyImageUrl } from "@/lib/drive";
 import {
   getCachedFaces,
   setCachedFaces,
@@ -100,10 +100,8 @@ export function usePhotoScanner({
         let faces: FaceDetail[] | null = await getCachedFaces(file.id);
 
         if (faces === null) {
-          // Step B: Fetch through proxy and detect
-          const proxyUrl = file.thumbnailLink
-            ? `/api/drive/image?url=${encodeURIComponent(file.thumbnailLink)}&fileId=${file.id}`
-            : `/api/drive/image?fileId=${file.id}`;
+          // Step B: Fetch through CORS proxy (Cloudflare Worker or local fallback) at 640px for fast, low-bandwidth detection
+          const proxyUrl = getProxyImageUrl(file.id, 640);
 
           const img = await new Promise<HTMLImageElement>((resolve, reject) => {
             const image = new Image();
