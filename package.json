@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",
+    "@vercel/speed-insights": "^2.1.1",
     "@vladmandic/face-api": "^1.7.15",
     "clsx": "^2.1.1",
     "idb-keyval": "^6.3.0",
