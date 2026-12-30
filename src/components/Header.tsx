@@ -2,6 +2,10 @@
 
 import React from "react";
 import { AlertCircle } from "lucide-react";
+import { BrandLogo } from "@/components/BrandLogo";
+import { LanguageToggle } from "@/components/LanguageToggle";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { useI18n } from "@/lib/i18n";
 
 interface HeaderProps {
   isModelLoading: boolean;
@@ -34,58 +38,63 @@ export function Header({
   isModelLoaded,
   modelError,
 }: HeaderProps) {
+  const { t } = useI18n();
+
   return (
-    <header className="border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/80 sticky top-0 z-30 backdrop-blur-md">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <img
-            src="/logo-drive-face-finder.jpg"
-            alt="DriveFace Finder Logo"
-            className="w-9 h-9 object-contain rounded-lg"
-          />
-          <div>
-            <span className="text-sm sm:text-base font-bold tracking-tight block">
-              Google Drive Face Finder
+    <header className="border-b border-[#DCDCE0] dark:border-[#2D2D32] bg-[#FFFFFF]/95 dark:bg-[#18181B]/95 sticky top-0 z-30 backdrop-blur-sm">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <BrandLogo className="w-9 h-9" />
+          <div className="min-w-0">
+            <span className="text-[13px] sm:text-base font-bold tracking-tight block text-[#141416] dark:text-[#F4F4F5] truncate">
+              <span className="sm:hidden">Drive Face Finder</span>
+              <span className="hidden sm:inline">Google Drive Face Finder</span>
             </span>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 hidden sm:block">
-              Cari foto Anda di Google Drive publik dengan pemindaian wajah lokal
+            <p className="text-[11px] text-[#52525B] dark:text-[#A6A6AE] hidden sm:block truncate">
+              {t.header.subtitle}
             </p>
           </div>
         </div>
 
-        {/* Right Section: Status Badge & Developer Credit */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        {/* Right Section: System Status, Language Toggle, Theme Toggle & Developer Credit */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {isModelLoading && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 rounded-full border border-amber-200 dark:border-amber-900 font-medium">
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-              Memuat Model AI...
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] bg-[#FBF3E6] dark:bg-[#282117] text-[#7A4812] dark:text-[#E5BE8A] rounded-full border border-[#E8CFA6] dark:border-[#443825] font-medium">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#8A5318] dark:bg-[#E5BE8A]" />
+              <span className="hidden sm:inline">
+                {t.header.preparingDesktop}
+              </span>
+              <span className="sm:hidden">{t.header.preparingMobile}</span>
             </span>
           )}
           {isModelLoaded && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 rounded-full border border-emerald-200 dark:border-emerald-900 font-medium">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              Model AI Ready
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] bg-[#E7F3EE] dark:bg-[#1A2622] text-[#1E513E] dark:text-[#93CCB5] rounded-full border border-[#B4D7C5] dark:border-[#2A3E36] font-medium">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#1E513E] dark:bg-[#93CCB5]" />
+              <span className="hidden sm:inline">{t.header.readyDesktop}</span>
+              <span className="sm:hidden">{t.header.readyMobile}</span>
             </span>
           )}
           {modelError && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 rounded-full border border-rose-200 dark:border-rose-900 font-medium">
-              <AlertCircle className="w-3.5 h-3.5" />
-              Error Model
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] bg-[#FAEDED] dark:bg-[#2B1A1B] text-[#8F2425] dark:text-[#ECA8AA] rounded-full border border-[#E8BEBE] dark:border-[#4B2B2D] font-medium">
+              <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{t.header.failed}</span>
             </span>
           )}
 
-          <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-800 hidden sm:block" />
+          <div className="h-4 w-px bg-[#DCDCE0] dark:bg-[#2D2D32] hidden sm:block" />
 
-          {/* Developer Attribution Link */}
+          <LanguageToggle />
+          <ThemeToggle />
+
           <a
             href="https://github.com/OkaWiyana"
             target="_blank"
             rel="noopener noreferrer"
-            title="Kunjungi profil GitHub pengembang: Oka Wiyana"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white bg-zinc-50 dark:bg-zinc-800/60 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 transition-colors"
+            title={t.header.githubTitle}
+            className="hidden sm:inline-flex min-h-9 min-w-9 items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-[10px] text-xs font-medium text-[#52525B] dark:text-[#A6A6AE] hover:text-[#141416] dark:hover:text-[#F4F4F5] bg-[#ECECEE] dark:bg-[#222226] hover:bg-[#E2E2E6] dark:hover:bg-[#2C2C32] border border-[#DCDCE0] dark:border-[#2D2D32] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B5B7A] dark:focus-visible:ring-[#7FB4D4]"
           >
             <GithubIcon />
-            <span className="hidden sm:inline">by Oka Wiyana</span>
+            <span className="hidden md:inline">by Oka Wiyana</span>
           </a>
         </div>
       </div>

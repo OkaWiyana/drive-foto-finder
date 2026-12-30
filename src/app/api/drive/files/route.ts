@@ -9,7 +9,11 @@ export async function GET(request: NextRequest) {
 
     if (!rawFolderInput) {
       return NextResponse.json(
-        { success: false, error: "Parameter folderId wajib disertakan." },
+        {
+          success: false,
+          errorCode: "MISSING_FOLDER_ID",
+          error: "Parameter folderId wajib disertakan.",
+        },
         { status: 400 },
       );
     }
@@ -19,6 +23,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
+          errorCode: "INVALID_FOLDER_FORMAT",
           error:
             "Format link atau ID Google Drive tidak valid. Pastikan format link seperti: https://drive.google.com/drive/folders/...",
         },
@@ -31,6 +36,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
+          errorCode: "MISSING_API_KEY",
           error:
             "GOOGLE_DRIVE_API_KEY belum dikonfigurasi di server (.env.local).",
         },
@@ -63,6 +69,7 @@ export async function GET(request: NextRequest) {
         return NextResponse.json(
           {
             success: false,
+            errorCode: "FOLDER_NOT_FOUND",
             error:
               "Folder tidak ditemukan. Pastikan folder disetel ke 'Siapa saja yang memiliki link dapat melihat' (Publik).",
           },
@@ -74,6 +81,7 @@ export async function GET(request: NextRequest) {
         return NextResponse.json(
           {
             success: false,
+            errorCode: "ACCESS_DENIED",
             error:
               "Akses ditolak oleh Google. Pastikan folder berstatus publik dan kuota Google Drive API aktif.",
           },
@@ -84,6 +92,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
+          errorCode: "DRIVE_READ_FAILED",
           error:
             "Gagal membaca folder Google Drive. Silakan periksa kembali tautan Anda.",
         },

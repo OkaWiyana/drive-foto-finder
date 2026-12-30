@@ -15,24 +15,26 @@ const nextConfig: NextConfig = {
       },
     },
   },
-  async rewrites() {
-    return [
-      {
-        source: "/_next/static/chunks/tfjs-backend-wasm-simd.wasm",
-        destination: "/tfjs-backend-wasm-simd.wasm",
-      },
-      {
-        source: "/_next/static/chunks/tfjs-backend-wasm.wasm",
-        destination: "/tfjs-backend-wasm.wasm",
-      },
-      {
-        source: "/_next/static/chunks/tfjs-backend-wasm-threaded-simd.wasm",
-        destination: "/tfjs-backend-wasm-threaded-simd.wasm",
-      },
-    ];
-  },
   async headers() {
     return [
+      {
+        source: "/models/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
+      },
+      {
+        source: "/wasm/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
+      },
       {
         source: "/(.*)",
         headers: [
