@@ -42,3 +42,6 @@ next-env.d.ts
 
 # Agent
 .agents/
+
+# Mockups & promotional illustrations
+/mockups/

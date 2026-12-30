@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
+import { LanguageProvider } from "@/lib/i18n";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -19,11 +20,11 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL("https://drive-face-finder.vercel.app/"),
   title: {
-    default: "Drive Face Finder | Cari Foto Wajah di Google Drive Instan",
+    default: "Drive Face Finder | Cari Foto Wajah di Google Drive",
     template: "%s | Drive Face Finder",
   },
   description:
-    "Tools gratis untuk mencari foto wisuda, lari, dan event di link Google Drive menggunakan scan wajah (AI). Cepat, aman, dan tanpa menyimpan data foto Anda.",
+    "Alat gratis untuk mencari foto wisuda, lari, dan acara di link Google Drive lewat pencocokan wajah. Cepat, aman, dan tidak menyimpan fotomu.",
   keywords: [
     "Face Finder",
     "Photo Finder",
@@ -36,15 +37,11 @@ export const metadata: Metadata = {
     "face finder google drive",
     "ai pencari foto",
   ],
-  icons: {
-    icon: "/logo-drive-face-finder.jpg",
-    apple: "/logo-drive-face-finder.jpg",
-  },
   authors: [{ name: "Oka Wiyana" }],
   openGraph: {
-    title: "Drive Face Finder | Cari Foto Wajah di Google Drive Instan",
+    title: "Drive Face Finder | Cari Foto Wajah di Google Drive",
     description:
-      "Malas scroll ratusan foto event di Google Drive? Paste link Drive, selfie, dan temukan semua fotomu dalam hitungan detik!",
+      "Temukan foto dirimu di folder acara Google Drive dengan selfie langsung di browser tanpa menyimpan fotomu.",
     url: "https://drive-face-finder.vercel.app/",
     siteName: "Drive Face Finder",
     locale: "id_ID",
@@ -63,10 +60,18 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="id"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      suppressHydrationWarning
+      className={`${geistSans.variable} ${geistMono.variable} dark h-full antialiased`}
     >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem("dff-theme");if(t==="light"){document.documentElement.classList.remove("dark");}else{document.documentElement.classList.add("dark");}var s=localStorage.getItem("dff-lang");var l=(s==="id"||s==="en")?s:(((navigator.languages&&navigator.languages[0])||navigator.language||"en").toLowerCase().indexOf("id")===0||((navigator.languages&&navigator.languages[0])||navigator.language||"en").toLowerCase().indexOf("in")===0?"id":"en");document.documentElement.lang=l;}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body className="min-h-full flex flex-col">
-        {children}
+        <LanguageProvider>{children}</LanguageProvider>
         <Analytics />
         <SpeedInsights />
       </body>

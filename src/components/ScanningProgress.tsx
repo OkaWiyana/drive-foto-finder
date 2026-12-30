@@ -1,7 +1,14 @@
 "use client";
 
 import React from "react";
-import { Loader2, StopCircle, Zap, Image as ImageIcon } from "lucide-react";
+import {
+  Loader2,
+  StopCircle,
+  CheckCircle2,
+  Image as ImageIcon,
+  Clock,
+} from "lucide-react";
+import { useI18n } from "@/lib/i18n";
 
 interface ScanningProgressProps {
   isScanning: boolean;
@@ -9,6 +16,8 @@ interface ScanningProgressProps {
   scanned: number;
   matched: number;
   cached: number;
+  etaSeconds?: number | null;
+  photosPerSecond?: number | null;
   onStop: () => void;
 }
 
@@ -18,36 +27,54 @@ export function ScanningProgress({
   scanned,
   matched,
   cached,
+  etaSeconds = null,
+  photosPerSecond = null,
   onStop,
 }: ScanningProgressProps) {
+  const { t, numberLocale } = useI18n();
+
   if (!isScanning && scanned === 0) return null;
 
-  const percentage = total > 0 ? Math.min(100, Math.round((scanned / total) * 100)) : 0;
+  const percentage =
+    total > 0 ? Math.min(100, Math.round((scanned / total) * 100)) : 0;
   const isFinished = scanned >= total && total > 0;
 
+  const formatEta = (seconds: number): string => {
+    if (seconds < 60) return t.progress.etaSeconds(seconds);
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return secs > 0
+      ? t.progress.etaMinutesSecs(mins, secs)
+      : t.progress.etaMinutes(mins);
+  };
+
   return (
-    <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-5 shadow-sm">
+    <div className="bg-[#FFFFFF] dark:bg-[#18181B] rounded-xl border border-[#DCDCE0] dark:border-[#2D2D32] p-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           {isScanning ? (
-            <div className="p-1.5 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 rounded-lg">
-              <Loader2 className="w-4 h-4 animate-spin" />
+            <div className="p-2 bg-[#EBF1F6] dark:bg-[#19232B] text-[#21455E] dark:text-[#9EC4DC] rounded-[10px]">
+              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
             </div>
           ) : (
-            <div className="p-1.5 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 rounded-lg">
-              <ImageIcon className="w-4 h-4" />
+            <div className="p-2 bg-[#E7F3EE] dark:bg-[#1A2622] text-[#1E513E] dark:text-[#93CCB5] rounded-[10px]">
+              <ImageIcon className="w-4 h-4" aria-hidden="true" />
             </div>
           )}
           <div>
-            <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+            <h3 className="text-xs font-semibold text-[#141416] dark:text-[#F4F4F5]">
               {isScanning
-                ? "Sedang Memindai Wajah di Google Drive..."
+                ? t.progress.scanningTitle
                 : isFinished
-                ? "Pemindaian Selesai"
-                : "Pemindaian Dihentikan"}
+                  ? t.progress.finishedTitle
+                  : t.progress.stoppedTitle}
             </h3>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-              Memproses {scanned} dari {total} foto ({percentage}%)
+            <p className="text-[11px] text-[#52525B] dark:text-[#A6A6AE]">
+              {t.progress.checkingSubtitle(
+                scanned.toLocaleString(numberLocale),
+                total.toLocaleString(numberLocale),
+                percentage,
+              )}
             </p>
           </div>
         </div>
@@ -56,10 +83,10 @@ export function ScanningProgress({
           <button
             type="button"
             onClick={onStop}
-            className="px-3 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg border border-rose-200 dark:border-rose-900 transition-colors flex items-center gap-1.5 self-start sm:self-auto"
+            className="min-h-10 px-3.5 py-2 text-xs font-medium text-[#8F2425] dark:text-[#ECA8AA] hover:bg-[#FAEDED] dark:hover:bg-[#2B1A1B] rounded-[10px] border border-[#E8BEBE] dark:border-[#4B2B2D] transition-colors flex items-center gap-1.5 self-start sm:self-auto cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8F2425] dark:focus-visible:ring-[#ECA8AA]"
           >
-            <StopCircle className="w-3.5 h-3.5" />
-            Hentikan Pemindaian
+            <StopCircle className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{t.progress.stopBtn}</span>
           </button>
         )}
       </div>
@@ -70,14 +97,14 @@ export function ScanningProgress({
         aria-valuenow={percentage}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-label="Progress pemindaian foto"
-        className="w-full bg-zinc-100 dark:bg-zinc-800 rounded-full h-2.5 overflow-hidden"
+        aria-label={t.progress.barAria}
+        className="w-full bg-[#ECECEE] dark:bg-[#222226] rounded-full h-2.5 overflow-hidden"
       >
         <div
           className={`h-full transition-all duration-300 rounded-full ${
             isFinished
-              ? "bg-emerald-500"
-              : "bg-indigo-600 dark:bg-indigo-500"
+              ? "bg-[#1E513E] dark:bg-[#72B59A]"
+              : "bg-[#2B5B7A] dark:bg-[#306687]"
           }`}
           style={{ width: `${percentage}%` }}
         />
@@ -85,20 +112,35 @@ export function ScanningProgress({
 
       {/* Summary stats pills */}
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-md font-medium text-[11px]">
-          <ImageIcon className="w-3 h-3 text-zinc-500" />
-          {scanned} / {total} Terproses
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#ECECEE] dark:bg-[#222226] text-[#141416] dark:text-[#F4F4F5] rounded-full font-medium text-[11px]">
+          <ImageIcon className="w-3 h-3 text-[#52525B] dark:text-[#A6A6AE]" aria-hidden="true" />
+          <span>
+            {t.progress.checkedPill(
+              scanned.toLocaleString(numberLocale),
+              total.toLocaleString(numberLocale),
+            )}
+          </span>
         </span>
 
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 rounded-md font-medium text-[11px]">
-          <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
-          {matched} Foto Cocok
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#E7F3EE] dark:bg-[#1A2622] text-[#1E513E] dark:text-[#93CCB5] rounded-full font-medium text-[11px]">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#1E513E] dark:bg-[#93CCB5]" />
+          <span>{t.progress.matchedPill(matched)}</span>
         </span>
 
         {cached > 0 && (
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 rounded-md font-medium text-[11px]">
-            <Zap className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-            {cached} Diambil dari Cache IDB
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#EBF1F6] dark:bg-[#19232B] text-[#21455E] dark:text-[#9EC4DC] rounded-full font-medium text-[11px]">
+            <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+            <span>{t.progress.cachedPill(cached)}</span>
+          </span>
+        )}
+
+        {isScanning && etaSeconds !== null && etaSeconds > 0 && (
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#ECECEE] dark:bg-[#222226] text-[#52525B] dark:text-[#A6A6AE] rounded-full font-medium text-[11px]">
+            <Clock className="w-3 h-3" aria-hidden="true" />
+            <span>
+              {formatEta(etaSeconds)}
+              {photosPerSecond ? t.progress.speedSuffix(photosPerSecond) : ""}
+            </span>
           </span>
         )}
       </div>
