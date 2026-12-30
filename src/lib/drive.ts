@@ -82,39 +82,37 @@ export function getDirectDriveImageCandidates(
 }
 
 export function distanceToConfidence(distance: number): number {
-  if (distance <= 0.08) return 99;
+  if (distance <= 0.15) return 99;
 
-  // High confidence match zone (0.08 - 0.35): scores smoothly from 99% down to 82%
-  if (distance <= 0.35) {
-    const ratio = (distance - 0.08) / (0.35 - 0.08);
-    const score = Math.round(99 - ratio * 17);
-    return Math.max(82, Math.min(99, score));
+  // High confidence ArcFace match zone (0.15 - 0.45): 99% down to 86%
+  if (distance <= 0.45) {
+    const ratio = (distance - 0.15) / (0.45 - 0.15);
+    const score = Math.round(99 - ratio * 13);
+    return Math.max(86, Math.min(99, score));
   }
 
-  // Solid match zone (0.35 - 0.42): scores from 82% down to 70%
-  if (distance <= 0.42) {
-    const ratio = (distance - 0.35) / (0.42 - 0.35);
-    const score = Math.round(82 - ratio * 12);
-    return Math.max(70, Math.min(82, score));
+  // Solid match zone including angled/candid shots (0.45 - 0.64): 86% down to 70%
+  if (distance <= 0.64) {
+    const ratio = (distance - 0.45) / (0.64 - 0.45);
+    const score = Math.round(86 - ratio * 16);
+    return Math.max(70, Math.min(86, score));
   }
 
-  // Borderline zone (0.42 - 0.46): scores from 70% down to 50%
-  // Covers harsh angles, low lighting, or distant faces
-  if (distance <= 0.46) {
-    const ratio = (distance - 0.42) / (0.46 - 0.42);
-    const score = Math.round(70 - ratio * 20);
-    return Math.max(50, Math.min(70, score));
+  // Borderline / distant / sunglasses zone (0.64 - 0.72): 70% down to 52%
+  if (distance <= 0.72) {
+    const ratio = (distance - 0.64) / (0.72 - 0.64);
+    const score = Math.round(70 - ratio * 18);
+    return Math.max(52, Math.min(70, score));
   }
 
-  // Stranger / non-match zone (0.46 - 0.65): scores drop realistically from 49% down to 12%
-  // Different people naturally range here
-  if (distance <= 0.65) {
-    const ratio = (distance - 0.46) / (0.65 - 0.46);
-    const score = Math.round(49 - ratio * 37);
-    return Math.max(12, Math.min(49, score));
+  // Non-match zone (0.72 - 0.92): 51% down to 14%
+  if (distance <= 0.92) {
+    const ratio = (distance - 0.72) / (0.92 - 0.72);
+    const score = Math.round(51 - ratio * 37);
+    return Math.max(14, Math.min(51, score));
   }
 
-  // Complete stranger / unrelated face (distance > 0.65)
-  const score = Math.round(12 - (distance - 0.65) * 20);
-  return Math.max(1, Math.min(12, score));
+  // Unrelated / complete stranger (distance > 0.92)
+  const score = Math.round(14 - (distance - 0.92) * 20);
+  return Math.max(1, Math.min(14, score));
 }

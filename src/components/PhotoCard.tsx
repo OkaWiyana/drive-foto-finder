@@ -7,6 +7,7 @@ import {
   distanceToConfidence,
   getDirectDriveImageCandidates,
 } from "@/lib/drive";
+import { useI18n } from "@/lib/i18n";
 
 export interface DetectedFaceBox {
   box: {
@@ -34,6 +35,7 @@ interface PhotoCardProps {
 }
 
 export function PhotoCard({ photo, onPreview }: PhotoCardProps) {
+  const { t } = useI18n();
   const { file, distance } = photo;
   const confidenceScore = distanceToConfidence(distance);
 
@@ -52,11 +54,13 @@ export function PhotoCard({ photo, onPreview }: PhotoCardProps) {
     `https://drive.google.com/uc?export=download&id=${file.id}`;
 
   return (
-    <div className="group relative bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col">
+    <div className="group relative bg-[#FFFFFF] dark:bg-[#18181B] rounded-xl border border-[#DCDCE0] dark:border-[#2D2D32] hover:border-[#71717A] dark:hover:border-[#75757E] overflow-hidden transition-colors flex flex-col">
       {/* Image Thumbnail Container */}
-      <div
+      <button
+        type="button"
         onClick={() => onPreview(photo)}
-        className="relative aspect-square bg-zinc-100 dark:bg-zinc-800 cursor-pointer overflow-hidden"
+        aria-label={t.photoCard.previewAriaMatch(file.name, confidenceScore)}
+        className="relative aspect-square w-full bg-[#ECECEE] dark:bg-[#222226] cursor-pointer overflow-hidden text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2B5B7A] dark:focus-visible:ring-[#7FB4D4]"
       >
         <img
           src={displayImageUrl}
@@ -68,41 +72,41 @@ export function PhotoCard({ photo, onPreview }: PhotoCardProps) {
               setFallbackState({ fileId: file.id, index: attemptIndex + 1 });
             }
           }}
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200"
         />
 
         {/* Confidence Badge */}
-        <div className="absolute top-2.5 left-2.5 px-2 py-1 bg-zinc-900/80 backdrop-blur-sm text-white text-[11px] font-semibold rounded-md flex items-center gap-1 shadow">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-          {confidenceScore}% Cocok
+        <div className="absolute top-2.5 left-2.5 px-2 py-1 bg-[#18181B]/90 text-[#F4F4F5] text-[11px] font-semibold rounded-[7px] flex items-center gap-1.5">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#72B59A]" />
+          <span>{t.photoCard.matchBadge(confidenceScore)}</span>
         </div>
 
-        {/* Hover Overlay Button */}
-        <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
-          <span className="px-3 py-1.5 bg-white/90 dark:bg-zinc-900/90 text-zinc-900 dark:text-zinc-100 text-xs font-medium rounded-lg shadow-sm flex items-center gap-1.5">
-            <Eye className="w-3.5 h-3.5" />
-            Buka Preview
+        {/* Hover Overlay Label */}
+        <div className="absolute inset-0 bg-[#111113]/35 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
+          <span className="px-3 py-1.5 bg-[#FFFFFF] dark:bg-[#18181B] text-[#141416] dark:text-[#F4F4F5] border border-[#DCDCE0] dark:border-[#2D2D32] text-xs font-medium rounded-[10px] flex items-center gap-1.5">
+            <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{t.photoCard.viewPhoto}</span>
           </span>
         </div>
-      </div>
+      </button>
 
       {/* Card Info and Actions */}
-      <div className="p-3 flex items-center justify-between gap-2 border-t border-zinc-100 dark:border-zinc-800/80">
+      <div className="p-2.5 flex items-center justify-between gap-2 border-t border-[#DCDCE0] dark:border-[#2D2D32]">
         <p
           title={file.name}
-          className="text-xs font-medium text-zinc-800 dark:text-zinc-200 truncate flex-1"
+          className="text-xs font-medium text-[#141416] dark:text-[#F4F4F5] truncate flex-1 pl-1"
         >
           {file.name}
         </p>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-0.5 shrink-0">
           <button
             type="button"
             onClick={() => onPreview(photo)}
-            aria-label={`Lihat preview ${file.name}`}
-            className="p-1.5 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors"
+            aria-label={t.photoCard.viewAria(file.name)}
+            className="min-w-9 min-h-9 p-2 text-[#52525B] dark:text-[#A6A6AE] hover:text-[#141416] dark:hover:text-[#F4F4F5] hover:bg-[#ECECEE] dark:hover:bg-[#222226] rounded-[10px] transition-colors flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B5B7A] dark:focus-visible:ring-[#7FB4D4]"
           >
-            <Eye className="w-4 h-4" />
+            <Eye className="w-4 h-4" aria-hidden="true" />
           </button>
 
           <a
@@ -110,10 +114,10 @@ export function PhotoCard({ photo, onPreview }: PhotoCardProps) {
             target="_blank"
             rel="noopener noreferrer"
             download={file.name}
-            aria-label={`Unduh ${file.name}`}
-            className="p-1.5 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 rounded-lg transition-colors"
+            aria-label={t.photoCard.downloadAria(file.name)}
+            className="min-w-9 min-h-9 p-2 text-[#2B5B7A] dark:text-[#7FB4D4] hover:bg-[#EBF1F6] dark:hover:bg-[#19232B] rounded-[10px] transition-colors flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B5B7A] dark:focus-visible:ring-[#7FB4D4]"
           >
-            <Download className="w-4 h-4" />
+            <Download className="w-4 h-4" aria-hidden="true" />
           </a>
         </div>
       </div>

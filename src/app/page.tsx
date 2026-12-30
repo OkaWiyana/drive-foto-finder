@@ -4,6 +4,7 @@ import React, { useRef, useState } from "react";
 import { FolderSearch, Info, Coffee, MessageSquare } from "lucide-react";
 import { DriveFile, extractFolderId } from "@/lib/drive";
 import { SAWERIA_URL, FEEDBACK_FORM_URL } from "@/lib/links";
+import { useI18n, type DriveErrorCode } from "@/lib/i18n";
 import { useFaceApi } from "@/hooks/useFaceApi";
 import { usePhotoScanner } from "@/hooks/usePhotoScanner";
 import { CameraCapture, TargetFaceItem } from "@/components/CameraCapture";
@@ -17,16 +18,21 @@ import { ScanControlPanel } from "@/components/ScanControlPanel";
 import { FaqAndGuideSection } from "@/components/FaqAndGuideSection";
 
 export default function HomePage() {
+  const { t } = useI18n();
+
   // Drive State
   const [driveUrl, setDriveUrl] = useState("");
   const [driveFiles, setDriveFiles] = useState<DriveFile[]>([]);
   const [driveFilesCount, setDriveFilesCount] = useState<number | null>(null);
   const [isFetchingFiles, setIsFetchingFiles] = useState(false);
-  const [driveError, setDriveError] = useState<string | null>(null);
+  const [driveErrorCode, setDriveErrorCode] = useState<DriveErrorCode | null>(
+    null,
+  );
+  const [driveErrorRaw, setDriveErrorRaw] = useState<string | null>(null);
   const [activeFolderId, setActiveFolderId] = useState<string | null>(null);
   const [totalFoldersFound, setTotalFoldersFound] = useState<number>(1);
 
-  // Face API Hook
+  // Face matching hook
   const {
     isModelLoading,
     isModelLoaded,
@@ -42,7 +48,12 @@ export default function HomePage() {
   const [detectionStatus, setDetectionStatus] = useState<
     "idle" | "detecting" | "success" | "error"
   >("idle");
-  const [detectionError, setDetectionError] = useState<string | null>(null);
+  const [detectionErrorKind, setDetectionErrorKind] = useState<
+    "noFace" | "failed" | null
+  >(null);
+  const [detectionErrorRaw, setDetectionErrorRaw] = useState<string | null>(
+    null,
+  );
 
   // Scanner Hook
   const {
@@ -53,6 +64,10 @@ export default function HomePage() {
     matchedPhotos,
     similarityThreshold,
     setSimilarityThreshold,
+    scanMode,
+    setScanMode,
+    etaSeconds,
+    photosPerSecond,
     startScan,
     stopScan,
     clearCache,
@@ -60,18 +75,19 @@ export default function HomePage() {
   } = usePhotoScanner({
     extractAllFaces,
     calculateDistance,
+    confirmClearText: t.page.confirmClearCache,
+    clearedAlertText: t.page.cacheClearedAlert,
   });
 
   // UI Control State
   const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
-  const [scanValidationWarning, setScanValidationWarning] = useState<
-    string | null
+  const [scanValidationKind, setScanValidationKind] = useState<
+    "system" | "drive" | "face" | null
   >(null);
   const [previewPhoto, setPreviewPhoto] = useState<MatchedPhoto | null>(null);
 
   const fetchAbortRef = useRef<AbortController | null>(null);
 
-  // 1. Fetch files from Drive across all pages and subfolders
   const handleCancelFetch = () => {
     if (fetchAbortRef.current) {
       fetchAbortRef.current.abort();
@@ -83,9 +99,8 @@ export default function HomePage() {
   const handleFetchFiles = async () => {
     const folderId = extractFolderId(driveUrl);
     if (!folderId) {
-      setDriveError(
-        "Format link tidak dikenali. Pastikan format link seperti: https://drive.google.com/drive/folders/...",
-      );
+      setDriveErrorCode("INVALID_FOLDER_FORMAT");
+      setDriveErrorRaw(null);
       return;
     }
 
@@ -96,15 +111,16 @@ export default function HomePage() {
     fetchAbortRef.current = controller;
 
     setIsFetchingFiles(true);
-    setDriveError(null);
+    setDriveErrorCode(null);
+    setDriveErrorRaw(null);
     setDriveFiles([]);
     setDriveFilesCount(null);
     setTotalFoldersFound(1);
     resetScan();
-    setScanValidationWarning(null);
+    setScanValidationKind(null);
 
     const MAX_FOLDERS = 100;
-    const MAX_PAGES = 100; // up to ~100,000 items
+    const MAX_PAGES = 100;
 
     const queue: Array<{ folderId: string; pageToken?: string }> = [
       { folderId },
@@ -136,11 +152,14 @@ export default function HomePage() {
         const data = await res.json();
 
         if (!res.ok || !data.success) {
-          // Only abort immediately if the root folder's first page fails
           if (task.folderId === folderId && !task.pageToken) {
-            throw new Error(
-              data.error || "Gagal mengambil daftar foto dari Google Drive.",
-            );
+            const code = data.errorCode as DriveErrorCode | undefined;
+            if (code) {
+              setDriveErrorCode(code);
+              setDriveErrorRaw(null);
+              return;
+            }
+            throw new Error(data.error || t.driveInput.errors.DRIVE_READ_FAILED);
           }
           continue;
         }
@@ -186,12 +205,15 @@ export default function HomePage() {
       setActiveFolderId(folderId);
     } catch (err: unknown) {
       if (err instanceof DOMException && err.name === "AbortError") {
-        // User cancelled mid-fetch; keep already collected files
         return;
       }
-      const msg =
-        err instanceof Error ? err.message : "Terjadi kesalahan koneksi.";
-      setDriveError(msg);
+      if (err instanceof Error && err.message) {
+        setDriveErrorCode(null);
+        setDriveErrorRaw(err.message);
+      } else {
+        setDriveErrorCode("CONNECTION_ERROR");
+        setDriveErrorRaw(null);
+      }
       if (collectedFiles.length === 0) {
         setDriveFilesCount(null);
         setTotalFoldersFound(1);
@@ -204,26 +226,23 @@ export default function HomePage() {
     }
   };
 
-  // 2. Add or Remove target face descriptor (supports multi-angle enrollment)
   const handleAddTargetFace = async (
     imageElement: HTMLImageElement | HTMLCanvasElement,
     previewUrl: string,
     label: string,
   ) => {
     setDetectionStatus("detecting");
-    setDetectionError(null);
-    setScanValidationWarning(null);
+    setDetectionErrorKind(null);
+    setDetectionErrorRaw(null);
+    setScanValidationKind(null);
 
-    // Yield to let React immediately render the loading UI & spinner before heavy WebGL/Wasm blocks
-    await new Promise((resolve) => setTimeout(resolve, 80));
+    await new Promise((resolve) => setTimeout(resolve, 60));
 
     try {
       const descriptor = await extractSingleDescriptor(imageElement);
       if (!descriptor) {
         setDetectionStatus("error");
-        setDetectionError(
-          "Wajah tidak terdeteksi pada foto ini. Silakan coba foto lain dengan pencahayaan jelas.",
-        );
+        setDetectionErrorKind("noFace");
       } else {
         const newFace: TargetFaceItem = {
           id: Math.random().toString(36).substring(2, 9),
@@ -235,10 +254,12 @@ export default function HomePage() {
         setDetectionStatus("success");
       }
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : "Gagal memproses fitur wajah.";
       setDetectionStatus("error");
-      setDetectionError(msg);
+      if (err instanceof Error && err.message) {
+        setDetectionErrorRaw(err.message);
+      } else {
+        setDetectionErrorKind("failed");
+      }
     }
   };
 
@@ -252,28 +273,21 @@ export default function HomePage() {
     });
   };
 
-  // 3. Validation before starting scan
   const handleStartScanClick = () => {
-    setScanValidationWarning(null);
+    setScanValidationKind(null);
 
     if (!isModelLoaded) {
-      setScanValidationWarning(
-        "Model AI pengenal wajah sedang dimuat ke memori browser. Mohon tunggu beberapa saat sampai muncul status 'Model AI Siap' di pojok kanan atas.",
-      );
+      setScanValidationKind("system");
       return;
     }
 
     if (driveFiles.length === 0) {
-      setScanValidationWarning(
-        "Daftar foto Google Drive belum diambil. Silakan tempelkan link folder Google Drive publik pada Langkah 1, lalu klik tombol 'Ambil Daftar Foto'.",
-      );
+      setScanValidationKind("drive");
       return;
     }
 
     if (targetFaces.length === 0) {
-      setScanValidationWarning(
-        "Foto wajah target belum siap. Silakan ambil selfie atau unggah foto wajah Anda pada Langkah 2.",
-      );
+      setScanValidationKind("face");
       return;
     }
 
@@ -286,8 +300,28 @@ export default function HomePage() {
     driveFiles.length > 0 &&
     isModelLoaded;
 
+  const localizedDriveError = driveErrorCode
+    ? t.driveInput.errors[driveErrorCode]
+    : driveErrorRaw;
+
+  const localizedDetectionError =
+    detectionErrorKind === "noFace"
+      ? t.page.detectNoFace
+      : detectionErrorKind === "failed"
+        ? t.page.detectFailed
+        : detectionErrorRaw;
+
+  const localizedValidationWarning =
+    scanValidationKind === "system"
+      ? t.page.warnSystemWait
+      : scanValidationKind === "drive"
+        ? t.page.warnNeedDrive
+        : scanValidationKind === "face"
+          ? t.page.warnNeedFace
+          : null;
+
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col">
+    <div className="min-h-screen bg-[#F5F5F6] dark:bg-[#111113] text-[#141416] dark:text-[#F4F4F5] flex flex-col">
       <Header
         isModelLoading={isModelLoading}
         isModelLoaded={isModelLoaded}
@@ -295,14 +329,10 @@ export default function HomePage() {
       />
 
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
-        {/* Notice Info Banner */}
-        <div className="p-3.5 bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/50 rounded-xl flex items-start gap-3 text-xs text-indigo-900 dark:text-indigo-200">
-          <Info className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
-          <p className="leading-relaxed">
-            Semua pemindaian wajah diproses 100% secara lokal di browser Anda.
-            Foto selfie maupun vektor wajah Anda tidak pernah dikirim atau
-            disimpan di server mana pun demi privasi.
-          </p>
+        {/* Privacy Notice Banner */}
+        <div className="p-3.5 bg-[#EBF1F6] dark:bg-[#19232B] border border-[#C2D4E0] dark:border-[#2A3B48] rounded-xl flex items-start gap-3 text-xs text-[#21455E] dark:text-[#9EC4DC]">
+          <Info className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <p className="leading-relaxed">{t.privacyBanner}</p>
         </div>
 
         {/* Two Column Setup Layout */}
@@ -315,7 +345,7 @@ export default function HomePage() {
             isLoading={isFetchingFiles}
             totalFiles={driveFilesCount}
             totalFolders={totalFoldersFound}
-            errorMessage={driveError}
+            errorMessage={localizedDriveError}
             detectedFolderId={activeFolderId}
             disabled={isScanning}
           />
@@ -326,7 +356,7 @@ export default function HomePage() {
             onRemoveFace={handleRemoveTargetFace}
             isProcessing={detectionStatus === "detecting"}
             detectionStatus={detectionStatus}
-            errorMessage={detectionError}
+            errorMessage={localizedDetectionError}
             disabled={isScanning}
             onWarmupModel={loadModels}
           />
@@ -341,13 +371,15 @@ export default function HomePage() {
           isModelLoaded={isModelLoaded}
           isScanning={isScanning}
           isReady={isReady}
-          scanValidationWarning={scanValidationWarning}
+          scanValidationWarning={localizedValidationWarning}
           similarityThreshold={similarityThreshold}
+          scanMode={scanMode}
           showAdvancedSettings={showAdvancedSettings}
           onToggleAdvancedSettings={() =>
             setShowAdvancedSettings(!showAdvancedSettings)
           }
           onSetSimilarityThreshold={setSimilarityThreshold}
+          onSetScanMode={setScanMode}
           onClearCache={clearCache}
           onStartScanClick={handleStartScanClick}
         />
@@ -359,41 +391,42 @@ export default function HomePage() {
           scanned={scannedCount}
           matched={matchedPhotos.length}
           cached={cachedCount}
+          etaSeconds={etaSeconds}
+          photosPerSecond={photosPerSecond}
           onStop={stopScan}
         />
 
         {/* Results Gallery Section */}
         <section aria-labelledby="gallery-heading" className="space-y-4">
-          <div className="flex items-center justify-between pb-2 border-b border-zinc-200 dark:border-zinc-800">
+          <div className="flex items-center justify-between pb-2.5 border-b border-[#DCDCE0] dark:border-[#2D2D32]">
             <div>
               <h2
                 id="gallery-heading"
-                className="text-base font-bold text-zinc-900 dark:text-zinc-100"
+                className="text-base font-bold text-[#141416] dark:text-[#F4F4F5]"
               >
-                Galeri Hasil Foto ({matchedPhotos.length})
+                {t.page.resultsTitle(matchedPhotos.length)}
               </h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              <p className="text-xs text-[#52525B] dark:text-[#A6A6AE]">
                 {isScanning
-                  ? "Foto yang cocok akan muncul di sini secara real-time saat dipindai..."
+                  ? t.page.resultsScanningSub
                   : isScanFinished
-                    ? `Selesai memindai. Ditemukan ${matchedPhotos.length} foto yang cocok dengan wajah Anda.`
-                    : "Foto yang cocok dengan wajah Anda akan ditampilkan di bawah ini."}
+                    ? t.page.resultsFinishedSub(matchedPhotos.length)
+                    : t.page.resultsIdleSub}
               </p>
             </div>
           </div>
 
           {/* Empty State */}
           {matchedPhotos.length === 0 && !isScanning && (
-            <div className="p-12 text-center bg-white dark:bg-zinc-900 rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800">
-              <div className="w-12 h-12 bg-zinc-100 dark:bg-zinc-800 text-zinc-400 dark:text-zinc-500 rounded-full flex items-center justify-center mx-auto mb-3">
-                <FolderSearch className="w-6 h-6" />
+            <div className="p-10 sm:p-12 text-center bg-[#FFFFFF] dark:bg-[#18181B] rounded-xl border border-dashed border-[#DCDCE0] dark:border-[#2D2D32]">
+              <div className="w-12 h-12 bg-[#ECECEE] dark:bg-[#222226] text-[#52525B] dark:text-[#A6A6AE] rounded-full flex items-center justify-center mx-auto mb-3">
+                <FolderSearch className="w-6 h-6" aria-hidden="true" />
               </div>
-              <h3 className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
-                Belum Ada Hasil Pencarian
+              <h3 className="text-sm font-semibold text-[#141416] dark:text-[#F4F4F5]">
+                {t.page.emptyTitle}
               </h3>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-sm mx-auto mt-1">
-                Masukkan link Google Drive, siapkan foto wajah target, lalu klik
-                tombol Mulai Pindai untuk melihat foto yang cocok.
+              <p className="text-xs text-[#52525B] dark:text-[#A6A6AE] max-w-sm mx-auto mt-1 leading-relaxed">
+                {t.page.emptyBody}
               </p>
             </div>
           )}
@@ -415,17 +448,17 @@ export default function HomePage() {
           {isScanFinished &&
             !isScanning &&
             (FEEDBACK_FORM_URL || SAWERIA_URL) && (
-              <div className="p-4 sm:p-5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="p-4 sm:p-5 bg-[#FFFFFF] dark:bg-[#18181B] border border-[#DCDCE0] dark:border-[#2D2D32] rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">
-                  <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                  <h3 className="text-sm font-semibold text-[#141416] dark:text-[#F4F4F5]">
                     {matchedPhotos.length > 0
-                      ? "Berhasil menemukan fotomu?"
-                      : "Foto belum ditemukan atau ada kendala?"}
+                      ? t.page.postFoundTitle
+                      : t.page.postMissingTitle}
                   </h3>
-                  <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
+                  <p className="text-xs text-[#52525B] dark:text-[#A6A6AE] leading-relaxed">
                     {matchedPhotos.length > 0
-                      ? "Layanan ini gratis tanpa batas dan tidak menyimpan foto Anda. Jika terbantu, Anda dapat mengirim masukan atau ikut mendukung biaya server."
-                      : "Coba ubah Pengaturan Toleransi ke 0.46 atau unggah sudut wajah lain. Jika masih terkendala, kirim masukan agar kami dapat memperbaikinya."}
+                      ? t.page.postFoundBody
+                      : t.page.postMissingBody}
                   </p>
                 </div>
 
@@ -435,10 +468,10 @@ export default function HomePage() {
                       href={FEEDBACK_FORM_URL}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="min-h-11 px-4 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-medium text-zinc-800 dark:text-zinc-100 hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+                      className="min-h-11 px-4 py-2.5 rounded-[10px] border border-[#71717A]/55 dark:border-[#75757E]/55 bg-[#FFFFFF] dark:bg-[#18181B] text-xs font-medium text-[#141416] dark:text-[#F4F4F5] hover:bg-[#ECECEE] dark:hover:bg-[#222226] transition-colors inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B5B7A] dark:focus-visible:ring-[#7FB4D4] focus-visible:ring-offset-2"
                     >
                       <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Kirim Masukan</span>
+                      <span>{t.page.sendFeedback}</span>
                     </a>
                   )}
 
@@ -447,10 +480,10 @@ export default function HomePage() {
                       href={SAWERIA_URL}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="min-h-11 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-xs font-semibold text-white transition-colors inline-flex items-center gap-1.5 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+                      className="min-h-11 px-4 py-2.5 rounded-[10px] bg-[#2B5B7A] hover:bg-[#214861] dark:bg-[#306687] dark:hover:bg-[#27536E] text-xs font-semibold text-[#F8FAFC] transition-colors inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B5B7A] dark:focus-visible:ring-[#7FB4D4] focus-visible:ring-offset-2"
                     >
                       <Coffee className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Dukung via Saweria</span>
+                      <span>{t.page.supportSaweria}</span>
                     </a>
                   )}
                 </div>
@@ -458,7 +491,7 @@ export default function HomePage() {
             )}
         </section>
 
-        {/* SEO Static Content, Panduan, Keunggulan & FAQ */}
+        {/* Guide & FAQ */}
         <FaqAndGuideSection />
       </main>
 
